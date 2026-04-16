@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Treasure Hunt: AI PathFinding Viz</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700;900&family=Crimson+Pro:ital,wght@0,300;0,400;0,600;1,400&family=Special+Elite&display=swap" rel="stylesheet"/>
+<style>
+:root {
+  --sand: #e8c97a;
+  --sand-dark: #c9a84c;
+  --ocean: #4a90d9;
+  --jungle: #3a8a4a;
+  --jungle-dark: #256035;
+  --rocky: #8a7a6a;
+  --rocky-dark: #5a4a3a;
+  --cliff: #c0392b;
+  --parchment: #f5e6c8;
+  --parchment-dark: #e8d5a3;
+  --ink: #2c1a0e;
+  --ink-light: #5a3a1a;
+  --gold: #d4a520;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: #1a0f05;
+  font-family: 'Crimson Pro', serif;
+  color: var(--ink);
+  min-height: 100vh;
+}
+
+.wrapper {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 20px;
+}
+
+header {
+  text-align: center;
+  padding: 30px 20px 20px;
+  position: relative;
+  margin-bottom: 16px;
+}
+header::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, var(--parchment) 0%, var(--parchment-dark) 100%);
+  border-radius: 12px;
+  border: 3px solid var(--sand-dark);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+}
+header > * { position: relative; z-index: 1; }
+header h1 {
+  font-family: 'Cinzel Decorative', serif;
+  font-size: clamp(1.6rem, 4vw, 2.8rem);
+  font-weight: 900;
+  color: var(--ink);
+  text-shadow: 2px 2px 0 var(--gold), 3px 3px 8px rgba(0,0,0,0.3);
+  letter-spacing: 2px;
+}
+header .sub {
+  font-family: 'Special Elite', cursive;
+  font-size: 1rem;
+  color: var(--ink-light);
+  margin-top: 6px;
+}
+.divider { font-size: 1.4rem; margin: 8px 0; opacity: 0.6; }
+
+.game-layout {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 16px;
+}
+@media (max-width: 800px) { .game-layout { grid-template-columns: 1fr; } }
+
+.panel {
+  background: linear-gradient(145deg, var(--parchment) 0%, var(--parchment-dark) 100%);
+  border: 2px solid var(--sand-dark);
+  border-radius: 10px;
+  padding: 16px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+  position: relative;
+}
+.panel::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px solid rgba(180,120,40,0.3);
+  border-radius: 8px;
+  pointer-events: none;
+}
+.panel-title {
+  font-family: 'Cinzel Decorative', serif;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: 2px;
+  border-bottom: 2px solid var(--sand-dark);
+  padding-bottom: 8px;
+  margin-bottom: 12px;
+}
+
+.algo-toggle { display: flex; gap: 8px; margin-bottom: 12px; }
+.algo-btn {
+  flex: 1;
+  padding: 10px 6px;
+  border: 2px solid var(--sand-dark);
+  border-radius: 8px;
+  background: rgba(255,255,255,0.3);
+  font-family: 'Special Elite', cursive;
+  font-size: 0.75rem;
+  color: var(--ink);
+  cursor: pointer;
+  transition: all 0.2s;
+  text-align: center;
+  line-height: 1.3;
+}
+.algo-btn:hover { background: rgba(212,165,32,0.2); }
+.algo-btn.active {
+  background: linear-gradient(135deg, var(--gold) 0%, var(--sand-dark) 100%);
+  border-color: var(--ink);
+  font-weight: bold;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+}
+
+.terrain-palette { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
+.terrain-btn {
+  padding: 8px 4px;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  font-family: 'Special Elite', cursive;
+  font-size: 0.7rem;
+  text-align: center;
+  transition: all 0.15s;
+  line-height: 1.2;
+}
+.terrain-btn:hover { transform: scale(1.05); }
+.terrain-btn.selected { border-color: var(--ink) !important; box-shadow: 0 0 0 2px var(--gold); }
+.terrain-btn[data-t="sand"]   { background: var(--sand); color: var(--ink); }
+.terrain-btn[data-t="ocean"]  { background: var(--ocean); color: #fff; }
+.terrain-btn[data-t="jungle"] { background: var(--jungle); color: #fff; }
+.terrain-btn[data-t="rocky"]  { background: var(--rocky); color: #fff; }
+.terrain-btn[data-t="cliff"]  { background: var(--cliff); color: #fff; }
+.terrain-btn[data-t="start"]  { background: linear-gradient(135deg, #2c3e50, #3498db); color: #fff; }
+.terrain-btn[data-t="goal"]   { background: linear-gradient(135deg, #8B4513, var(--gold)); color: #fff; }
+
+.controls { display: flex; flex-direction: column; gap: 8px; }
+.btn {
+  padding: 10px 16px;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-family: 'Special Elite', cursive;
+  font-size: 0.9rem;
+  font-weight: bold;
+  transition: all 0.2s;
+  letter-spacing: 1px;
+}
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-run { background: linear-gradient(135deg, #8B4513, #c0392b); color: #ffd700; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
+.btn-run:hover:not(:disabled) { transform: translateY(-2px); }
+.btn-green { background: linear-gradient(135deg, var(--jungle), var(--jungle-dark)); color: #fff; }
+.btn-green:hover:not(:disabled) { transform: translateY(-1px); }
+.btn-secondary { background: linear-gradient(135deg, var(--rocky), var(--rocky-dark)); color: #fff; }
+.btn-secondary:hover:not(:disabled) { transform: translateY(-1px); }
+.btn-grey { background: linear-gradient(135deg, #7f8c8d, #636e72); color: #fff; }
+.btn-grey:hover:not(:disabled) { transform: translateY(-1px); }
+
+.speed-wrap { margin-top: 10px; }
+.speed-wrap label { font-family: 'Special Elite', cursive; font-size: 0.78rem; color: var(--ink-light); display: block; margin-bottom: 4px; }
+input[type=range] { width: 100%; accent-color: var(--gold); }
+
+.stats { padding: 10px; background: rgba(0,0,0,0.06); border-radius: 6px; font-family: 'Special Elite', cursive; font-size: 0.78rem; line-height: 1.8; }
+.stats .val { color: var(--cliff); font-weight: bold; }
+
+.compare-bar { display: flex; gap: 12px; margin-top: 10px; }
+.compare-card { flex: 1; background: rgba(0,0,0,0.06); border-radius: 6px; padding: 8px; text-align: center; font-family: 'Special Elite', cursive; font-size: 0.78rem; }
+.compare-card .algo-label { font-size: 0.85rem; font-weight: bold; margin-bottom: 4px; }
+.compare-card .metric { color: var(--cliff); }
+
+.legend { margin-top: 10px; }
+.legend-item { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; font-size: 0.78rem; font-family: 'Special Elite', cursive; }
+.legend-swatch { width: 18px; height: 18px; border-radius: 3px; border: 1px solid rgba(0,0,0,0.2); flex-shrink: 0; }
+
+.sidebar { display: flex; flex-direction: column; gap: 12px; }
+.grid-panel { display: flex; flex-direction: column; gap: 12px; }
+.grid-header { display: flex; align-items: center; justify-content: space-between; }
+.grid-size-wrap { display: flex; align-items: center; gap: 8px; font-family: 'Special Elite', cursive; font-size: 0.82rem; color: var(--ink-light); }
+.grid-size-wrap select { background: var(--parchment); border: 1px solid var(--sand-dark); border-radius: 4px; padding: 3px 6px; font-family: 'Special Elite', cursive; font-size: 0.82rem; color: var(--ink); }
+
+.grid-wrap { overflow: auto; border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.4), inset 0 0 0 3px rgba(100,60,20,0.4); }
+
+#grid {
+  display: inline-grid;
+  gap: 1px;
+  background: rgba(0,0,0,0.15);
+  padding: 1px;
+  user-select: none;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  cursor: crosshair;
+  border-radius: 2px;
+  transition: transform 0.1s;
+}
+.cell:hover { transform: scale(1.08); z-index: 2; }
+
+.cell[data-t="sand"]   { background: #e8c97a; }
+.cell[data-t="ocean"]  { background: #4a90d9; }
+.cell[data-t="jungle"] { background: #3a8a4a; }
+.cell[data-t="rocky"]  { background: #8a7a6a; }
+.cell[data-t="cliff"]  { background: #c0392b; }
+.cell[data-t="start"]  { background: #2c3e50; }
+.cell[data-t="goal"]   { background: #8B4513; }
+
+.cell.explored::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(100,200,255,0.42);
+  border-radius: 2px;
+  pointer-events: none;
+}
+.cell.on-path::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(255,140,0,0.68);
+  border-radius: 2px;
+  pointer-events: none;
+  animation: pathPulse 0.5s ease;
+}
+@keyframes pathPulse {
+  from { opacity: 0; transform: scale(0.4); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+.cell-emoji { position: relative; z-index: 3; pointer-events: none; line-height: 1; }
+.cost-badge { position: absolute; bottom: 1px; right: 2px; font-size: 0.48rem; color: rgba(0,0,0,0.6); font-family: monospace; pointer-events: none; z-index: 4; }
+
+.status-bar {
+  background: linear-gradient(90deg, var(--ink) 0%, var(--ink-light) 100%);
+  color: var(--gold);
+  border-radius: 6px;
+  padding: 12px 16px;
+  font-family: 'Special Elite', cursive;
+  font-size: 0.88rem;
+  letter-spacing: 1px;
+  text-align: center;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+}
+
+.small-text { font-size: 0.72rem; color: var(--ink-light); font-family: 'Special Elite', cursive; line-height: 1.5; }
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--parchment-dark); }
+::-webkit-scrollbar-thumb { background: var(--sand-dark); border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="wrapper">
+
+  <header>
+    <div class="divider">⚓ 💀 ⚓</div>
+    <h1>Treasure Hunt: PathFinding Viz</h1>
+    <div class="sub">AI Pathfinding · UCS &amp; Best-First Search</div>
+    <div class="divider">🗺️ · · · 💰</div>
+  </header>
+
+  <div class="game-layout">
+
+    <div class="sidebar">
+
+      <div class="panel">
+        <div class="panel-title">⚔ Algorithm</div>
+        <div class="algo-toggle">
+          <button class="algo-btn active" id="btn-ucs" onclick="setAlgo('ucs')">
+            <div style="font-size:0.9em;font-weight:bold;">⚖ UCS</div>
+            <div style="font-size:0.75em;opacity:0.8;">Uniform Cost<br>Optimal path</div>
+          </button>
+          <button class="algo-btn" id="btn-bfs" onclick="setAlgo('bfs')">
+            <div style="font-size:0.9em;font-weight:bold;">🧭 Best-First</div>
+            <div style="font-size:0.75em;opacity:0.8;">Heuristic<br>Faster search</div>
+          </button>
+        </div>
+        <div class="small-text" id="algo-desc-text">
+          <strong>UCS</strong> expands nodes by cumulative cost — guaranteed to find the optimal (cheapest) path.
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">🖌 Paint Terrain</div>
+        <div class="terrain-palette">
+          <button class="terrain-btn selected" data-t="sand"   onclick="selectTerrain('sand')">🏜️<br>Sand<br>cost 1</button>
+          <button class="terrain-btn"          data-t="ocean"  onclick="selectTerrain('ocean')">🌊<br>Ocean<br>cost 2</button>
+          <button class="terrain-btn"          data-t="jungle" onclick="selectTerrain('jungle')">🌿<br>Jungle<br>cost 3</button>
+          <button class="terrain-btn"          data-t="rocky"  onclick="selectTerrain('rocky')">🪨<br>Rocky<br>cost 5</button>
+          <button class="terrain-btn"          data-t="cliff"  onclick="selectTerrain('cliff')">⛰️<br>Cliff<br>blocked</button>
+          <button class="terrain-btn"          data-t="start"  onclick="selectTerrain('start')">🚢<br>Start<br>ship</button>
+          <button class="terrain-btn"          data-t="goal"   onclick="selectTerrain('goal')">💰<br>Goal<br>treasure</button>
+        </div>
+        <div class="small-text">Click or drag on the grid to paint. Place Start 🚢 and Goal 💰 then run!</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">🎮 Controls</div>
+        <div class="controls">
+          <button class="btn btn-run"       id="run-btn"    onclick="runSearch()">⚓ Find Treasure!</button>
+          <button class="btn btn-green"     id="random-btn" onclick="generateRandom()">🎲 Random Map</button>
+          <button class="btn btn-secondary" id="clear-btn"  onclick="clearPath()">🔄 Clear Path</button>
+          <button class="btn btn-grey"      id="reset-btn"  onclick="resetGrid()">🗑 Reset Grid</button>
+        </div>
+        <div class="speed-wrap">
+          <label>Animation Speed: <strong id="speed-label">Medium</strong></label>
+          <input type="range" id="speed-slider" min="1" max="5" value="3" oninput="updateSpeed(this.value)"/>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">📊 Stats</div>
+        <div class="stats">
+          Nodes explored: <span class="val" id="stat-explored">—</span><br>
+          Path length: <span class="val" id="stat-path">—</span><br>
+          Total cost: <span class="val" id="stat-cost">—</span><br>
+          Algorithm: <span class="val" id="stat-algo">—</span>
+        </div>
+        <div class="compare-bar" id="compare-bar" style="display:none;">
+          <div class="compare-card">
+            <div class="algo-label">⚖ UCS</div>
+            <div id="comp-ucs">—</div>
+          </div>
+          <div class="compare-card">
+            <div class="algo-label">🧭 Best-First</div>
+            <div id="comp-bfs">—</div>
+          </div>
+        </div>
+        <div class="legend">
+          <div class="legend-item"><div class="legend-swatch" style="background:rgba(100,200,255,0.55);border:1px solid #4ae;"></div>Explored node</div>
+          <div class="legend-item"><div class="legend-swatch" style="background:rgba(255,140,0,0.75);"></div>Optimal path</div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="grid-panel">
+      <div class="panel" style="padding:12px;">
+        <div class="grid-header">
+          <div class="panel-title" style="border:none;padding:0;margin:0;">🗺 Map</div>
+          <div class="grid-size-wrap">
+            Grid:
+            <select id="grid-size" onchange="resizeGrid()">
+              <option value="8">8 × 8</option>
+              <option value="10" selected>10 × 10</option>
+              <option value="12">12 × 12</option>
+              <option value="15">15 × 15</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="padding:8px;">
+        <div class="grid-wrap">
+          <div id="grid"></div>
+        </div>
+      </div>
+
+      <div class="status-bar">
+        <span id="status-icon">⚓</span>
+        <span id="status-text">Paint your map, choose an algorithm, then find the treasure!</span>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const TERRAIN = {
+  sand:   { cost: 1,        emoji: '🏜️' },
+  ocean:  { cost: 2,        emoji: '🌊' },
+  jungle: { cost: 3,        emoji: '🌿' },
+  rocky:  { cost: 5,        emoji: '🪨' },
+  cliff:  { cost: Infinity, emoji: '⛰️' },
+  start:  { cost: 0,        emoji: '🚢' },
+  goal:   { cost: 0,        emoji: '💰' },
+};
+
+const ALGO_DESCS = {
+  ucs: '<strong>UCS</strong> expands nodes by cumulative cost — guaranteed to find the optimal (cheapest) path.',
+  bfs: '<strong>Best-First Search</strong> uses Manhattan distance heuristic to rush toward the goal — faster but may not be optimal.',
+};
+
+let GRID_SIZE = 10;
+let grid = [];
+let selectedTerrain = 'sand';
+let currentAlgo = 'ucs';
+let isRunning = false;
+let animSpeed = 60;
+let isPainting = false;
+let lastResults = {};
+
+// ---- INIT ----
+function initGrid() {
+  grid = [];
+  for (let r = 0; r < GRID_SIZE; r++) {
+    grid[r] = [];
+    for (let c = 0; c < GRID_SIZE; c++) grid[r][c] = 'sand';
+  }
+  grid[0][0] = 'start';
+  grid[GRID_SIZE-1][GRID_SIZE-1] = 'goal';
+  renderGrid();
+  clearStats();
+}
+
+function getCellSize() {
+  const avail = Math.min(window.innerWidth - 360, 680);
+  return Math.min(Math.floor(avail / GRID_SIZE), 52);
+}
+
+function renderGrid() {
+  const el = document.getElementById('grid');
+  const sz = getCellSize();
+  el.style.gridTemplateColumns = `repeat(${GRID_SIZE}, ${sz}px)`;
+  el.innerHTML = '';
+
+  for (let r = 0; r < GRID_SIZE; r++) {
+    for (let c = 0; c < GRID_SIZE; c++) {
+      const t = grid[r][c];
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.setAttribute('data-t', t);
+      cell.setAttribute('data-r', r);
+      cell.setAttribute('data-c', c);
+      cell.style.width  = sz + 'px';
+      cell.style.height = sz + 'px';
+      cell.style.fontSize = Math.max(sz * 0.52, 13) + 'px';
+
+      const em = document.createElement('span');
+      em.className = 'cell-emoji';
+      em.textContent = TERRAIN[t].emoji;
+      cell.appendChild(em);
+
+      const cost = TERRAIN[t].cost;
+      if (cost > 0 && cost < Infinity && sz >= 34) {
+        const badge = document.createElement('span');
+        badge.className = 'cost-badge';
+        badge.textContent = cost;
+        cell.appendChild(badge);
+      }
+
+      el.appendChild(cell);
+    }
+  }
+
+  // Event delegation on grid
+  el.onmousedown = e => {
+    const cell = e.target.closest('[data-r]');
+    if (!cell) return;
+    e.preventDefault();
+    isPainting = true;
+    paintCell(+cell.dataset.r, +cell.dataset.c);
+  };
+  el.onmouseover = e => {
+    if (!isPainting) return;
+    const cell = e.target.closest('[data-r]');
+    if (cell) paintCell(+cell.dataset.r, +cell.dataset.c);
+  };
+  el.ontouchstart = e => {
+    e.preventDefault();
+    isPainting = true;
+    const t = e.touches[0];
+    const el2 = document.elementFromPoint(t.clientX, t.clientY)?.closest('[data-r]');
+    if (el2) paintCell(+el2.dataset.r, +el2.dataset.c);
+  };
+  el.ontouchmove = e => {
+    e.preventDefault();
+    const t = e.touches[0];
+    const el2 = document.elementFromPoint(t.clientX, t.clientY)?.closest('[data-r]');
+    if (el2) paintCell(+el2.dataset.r, +el2.dataset.c);
+  };
+}
+
+document.addEventListener('mouseup',  () => isPainting = false);
+document.addEventListener('touchend', () => isPainting = false);
+
+function paintCell(r, c) {
+  if (isRunning) return;
+  const t = selectedTerrain;
+  if (grid[r][c] === t) return;
+  
+  document.querySelectorAll('#grid .cell').forEach(cell => cell.classList.remove('explored','on-path'));
+  clearStats();
+  lastResults = {};
+  
+  if (t === 'start' || t === 'goal') {
+    for (let i = 0; i < GRID_SIZE; i++)
+      for (let j = 0; j < GRID_SIZE; j++)
+        if (grid[i][j] === t) {
+          grid[i][j] = 'sand';
+          refreshCell(i, j);
+        }
+  }
+  grid[r][c] = t;
+  refreshCell(r, c);
+}
+
+function refreshCell(r, c) {
+  const t = grid[r][c];
+  const sz = getCellSize();
+  const el = document.getElementById('grid');
+  const cell = el.children[r * GRID_SIZE + c];
+  if (!cell) return;
+  cell.setAttribute('data-t', t);
+  cell.className = 'cell';
+  cell.innerHTML = '';
+  const em = document.createElement('span');
+  em.className = 'cell-emoji';
+  em.textContent = TERRAIN[t].emoji;
+  cell.appendChild(em);
+  const cost = TERRAIN[t].cost;
+  if (cost > 0 && cost < Infinity && sz >= 34) {
+    const badge = document.createElement('span');
+    badge.className = 'cost-badge';
+    badge.textContent = cost;
+    cell.appendChild(badge);
+  }
+}
+
+function selectTerrain(t) {
+  selectedTerrain = t;
+  document.querySelectorAll('.terrain-btn').forEach(b => b.classList.toggle('selected', b.dataset.t === t));
+}
+
+function setAlgo(a) {
+  currentAlgo = a;
+  document.getElementById('btn-ucs').classList.toggle('active', a === 'ucs');
+  document.getElementById('btn-bfs').classList.toggle('active', a === 'bfs');
+  document.getElementById('algo-desc-text').innerHTML = ALGO_DESCS[a];
+}
+
+function updateSpeed(v) {
+  const labels = ['','Fastest','Fast','Medium','Slow','Slowest'];
+  document.getElementById('speed-label').textContent = labels[v];
+  animSpeed = [0,8,25,70,160,350][+v];
+}
+
+function resizeGrid() {
+  GRID_SIZE = +document.getElementById('grid-size').value;
+  initGrid();
+}
+
+function resetGrid() {
+  lastResults = {};
+  initGrid();
+  setStatus('⚓', 'Map reset. Paint terrain and find the treasure!');
+}
+
+function clearPath() {
+  document.querySelectorAll('#grid .cell').forEach(c => c.classList.remove('explored','on-path'));
+  clearStats();
+  setStatus('🔄', 'Path cleared. Ready to search again!');
+}
+
+function clearStats() {
+  ['stat-explored','stat-path','stat-cost','stat-algo'].forEach(id => document.getElementById(id).textContent = '—');
+  document.getElementById('compare-bar').style.display = 'none';
+}
+
+function setStatus(icon, msg) {
+  document.getElementById('status-icon').textContent = icon;
+  document.getElementById('status-text').textContent = msg;
+}
+
+function setRunning(val) {
+  isRunning = val;
+  ['run-btn','random-btn','clear-btn','reset-btn','grid-size'].forEach(id => document.getElementById(id).disabled = val);
+}
+
+// ---- PATHFINDING ----
+function neighbors(r, c) {
+  return [[0,1],[0,-1],[1,0],[-1,0]]
+    .map(([dr,dc]) => [r+dr, c+dc])
+    .filter(([nr,nc]) => nr>=0 && nc>=0 && nr<GRID_SIZE && nc<GRID_SIZE && grid[nr][nc] !== 'cliff');
+}
+
+function h(r, c, gr, gc) { return Math.abs(r-gr) + Math.abs(c-gc); }
+
+function findSG() {
+  let start=null, goal=null;
+  for (let r=0;r<GRID_SIZE;r++)
+    for (let c=0;c<GRID_SIZE;c++) {
+      if (grid[r][c]==='start') start=[r,c];
+      if (grid[r][c]==='goal')  goal=[r,c];
+    }
+  return {start,goal};
+}
+
+class PQ {
+  constructor() { this.h = []; }
+  push(item,p) { this.h.push({item,p}); this._up(this.h.length-1); }
+  pop() {
+    const top=this.h[0], last=this.h.pop();
+    if (this.h.length) { this.h[0]=last; this._dn(0); }
+    return top;
+  }
+  _up(i) { while(i>0) { const p=(i-1)>>1; if(this.h[p].p<=this.h[i].p) break; [this.h[p],this.h[i]]=[this.h[i],this.h[p]]; i=p; } }
+  _dn(i) { const n=this.h.length; while(true) { let m=i,l=2*i+1,r=2*i+2; if(l<n&&this.h[l].p<this.h[m].p)m=l; if(r<n&&this.h[r].p<this.h[m].p)m=r; if(m===i)break; [this.h[m],this.h[i]]=[this.h[i],this.h[m]]; i=m; } }
+  get size() { return this.h.length; }
+}
+
+function stepCost(r, c) {
+  const t = grid[r][c];
+  return (t==='goal'||t==='start') ? 0 : TERRAIN[t].cost;
+}
+
+function ucs(start, goal) {
+  const pq=new PQ(), dist={}, parent={}, explored=[], vis=new Set();
+  const sk=start.join(',');
+  dist[sk]=0; pq.push(start,0);
+  while (pq.size) {
+    const {item:cur,p:cost}=pq.pop();
+    const key=cur.join(',');
+    if (vis.has(key)) continue;
+    vis.add(key); explored.push(key);
+    if (cur[0]===goal[0]&&cur[1]===goal[1]) break;
+    for (const nb of neighbors(...cur)) {
+      const nk=nb.join(',');
+      const nc=cost+stepCost(nb[0],nb[1]);
+      if (dist[nk]===undefined||nc<dist[nk]) { dist[nk]=nc; parent[nk]=key; pq.push(nb,nc); }
+    }
+  }
+  return {explored,parent,dist};
+}
+
+function bestFirst(start, goal) {
+  const pq=new PQ(), vis=new Set(), parent={}, dist={}, explored=[];
+  const sk=start.join(','), gk=goal.join(',');
+  dist[sk]=0; pq.push(start, h(start[0],start[1],goal[0],goal[1]));
+  while (pq.size) {
+    const {item:cur}=pq.pop();
+    const key=cur.join(',');
+    if (vis.has(key)) continue;
+    vis.add(key); explored.push(key);
+    if (key===gk) break;
+    for (const nb of neighbors(...cur)) {
+      const nk=nb.join(',');
+      if (!vis.has(nk)) {
+        if (dist[nk]===undefined) { dist[nk]=(dist[key]||0)+stepCost(nb[0],nb[1]); parent[nk]=key; }
+        pq.push(nb, h(nb[0],nb[1],goal[0],goal[1]));
+      }
+    }
+  }
+  return {explored,parent,dist};
+}
+
+function rebuildPath(parent, start, goal) {
+  const path=[], sk=start.join(','), gk=goal.join(',');
+  let cur=gk, safety=0;
+  while (cur&&cur!==sk&&safety<GRID_SIZE*GRID_SIZE*2) { path.unshift(cur); cur=parent[cur]; safety++; }
+  path.unshift(sk);
+  return path;
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function runSearch() {
+  if (isRunning) return;
+  clearPath();
+  const {start, goal} = findSG();
+  if (!start||!goal) { setStatus('⚠️','Please place both a Start 🚢 and a Goal 💰 on the map!'); return; }
+
+  setRunning(true);
+  setStatus('🔍', `Running ${currentAlgo==='ucs' ? 'Uniform Cost Search' : 'Best-First Search'}...`);
+
+  const algo = currentAlgo==='ucs' ? ucs : bestFirst;
+  const {explored, parent, dist} = algo(start, goal);
+  const gk = goal.join(',');
+  const found = gk in parent;
+  const path = found ? rebuildPath(parent, start, goal) : null;
+
+  lastResults[currentAlgo] = {
+    explored: explored.length,
+    pathLen: path ? path.length-1 : 'N/A',
+    cost: path && dist[gk]!==undefined ? dist[gk] : 'N/A'
+  };
+
+  const gridEl = document.getElementById('grid');
+
+  // Animate exploration
+  for (let i=0; i<explored.length; i++) {
+    const [er,ec] = explored[i].split(',').map(Number);
+    if (grid[er][ec]!=='start'&&grid[er][ec]!=='goal') {
+      gridEl.children[er*GRID_SIZE+ec]?.classList.add('explored');
+    }
+    if (animSpeed>0 && i%2===0) await sleep(animSpeed);
+  }
+
+  if (!path) {
+    setStatus('💀','No path found! Treasure is unreachable. Try removing some cliffs.');
+    setRunning(false); return;
+  }
+
+  // Animate path
+  for (const pk of path) {
+    const [pr,pc] = pk.split(',').map(Number);
+    if (grid[pr][pc]!=='start'&&grid[pr][pc]!=='goal') {
+      const cell = gridEl.children[pr*GRID_SIZE+pc];
+      if (cell) { cell.classList.remove('explored'); cell.classList.add('on-path'); }
+    }
+    if (animSpeed>0) await sleep(animSpeed*1.8);
+  }
+
+  const totalCost = dist[gk]??'?';
+  document.getElementById('stat-explored').textContent = explored.length;
+  document.getElementById('stat-path').textContent = (path.length-1)+' steps';
+  document.getElementById('stat-cost').textContent = totalCost;
+  document.getElementById('stat-algo').textContent = currentAlgo==='ucs' ? 'UCS ⚖' : 'Best-First 🧭';
+
+  if (lastResults.ucs && lastResults.bfs) {
+    document.getElementById('compare-bar').style.display = 'flex';
+    document.getElementById('comp-ucs').innerHTML = `Explored: <span class="metric">${lastResults.ucs.explored}</span><br>Cost: <span class="metric">${lastResults.ucs.cost}</span>`;
+    document.getElementById('comp-bfs').innerHTML = `Explored: <span class="metric">${lastResults.bfs.explored}</span><br>Cost: <span class="metric">${lastResults.bfs.cost}</span>`;
+  }
+
+  setStatus('💰', `Treasure found! Cost: ${totalCost} | Explored: ${explored.length} nodes | Path: ${path.length-1} steps`);
+  setRunning(false);
+}
+
+function generateRandom() {
+  if (isRunning) return;
+  const pool = ['sand','sand','sand','sand','ocean','ocean','jungle','jungle','rocky','cliff'];
+  for (let r=0;r<GRID_SIZE;r++)
+    for (let c=0;c<GRID_SIZE;c++)
+      grid[r][c] = pool[Math.floor(Math.random()*pool.length)];
+  grid[0][0]='start';
+  grid[GRID_SIZE-1][GRID_SIZE-1]='goal';
+  if (GRID_SIZE>1) { grid[0][1]='sand'; grid[1][0]='sand'; grid[GRID_SIZE-1][GRID_SIZE-2]='sand'; grid[GRID_SIZE-2][GRID_SIZE-1]='sand'; }
+  renderGrid(); clearStats(); lastResults={};
+  setStatus('🎲','Random map generated! Find the treasure!');
+}
+
+initGrid();
+</script>
+</body>
+</html>
